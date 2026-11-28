@@ -42,6 +42,7 @@ Ingress-NGINX Controller (Pinned to control-plane)
 | `11-feat/network-policies` | Zero-trust network microsegmentation | Calico CNI (`disableDefaultCNI`), `NetworkPolicy` (default-deny + allowlists) |
 | `12-feat/rbac-security-context` | Identity, RBAC & Pod hardening | Dedicated `ServiceAccount`s (`automountServiceAccountToken: false`), `Role`/`RoleBinding`, non-root `securityContext` |
 | `13-feat/mongo-replicaset` | High-availability MongoDB ReplicaSet | 3-replica `StatefulSet` (`--replSet rs0`), `rs.initiate()`, `secondaryPreferred` read scaling & automatic failover |
+| `14-feat/mongo-rs-init-job` | Automated ReplicaSet initialization | Idempotent `Job` (`mongo-rs-init-job`), `ttlSecondsAfterFinished`, two-way `NetworkPolicy` (`allow-mongo-init-egress`) |
 
 ---
 
@@ -249,20 +250,18 @@ kubectl exec -it deploy/backend-deployment -n=lab-ns -- ls /var/run/secrets/kube
 
 ## MongoDB High-Availability ReplicaSet (`rs0`)
 
-### Initialize & Verify ReplicaSet Members
-After all 3 `mongo-ss` pods (`mongo-ss-0`, `mongo-ss-1`, `mongo-ss-2`) are running, initialize the 3-node ReplicaSet once:
+### Automated ReplicaSet Initialization (`Job`)
+ReplicaSet initialization is fully automated via `mongo-rs-init-job.yaml` (and wired into `./setup.sh`):
+* Waits until all 3 StatefulSet pods (`mongo-ss-0`, `mongo-ss-1`, `mongo-ss-2`) respond to `ping`.
+* Idempotently checks `rs.status()` before calling `rs.initiate()`, making re-runs safe.
+* Runs as non-root (`UID 999`) under `mongo-sa` with dedicated `allow-mongo-init-egress` and `allow-mongo-ingress` `NetworkPolicy` rules, and cleans up after 60 seconds (`ttlSecondsAfterFinished: 60`).
+
 ```bash
-kubectl exec -it mongo-ss-0 -n=lab-ns -- mongosh --quiet --eval '
-  rs.initiate({
-    _id: "rs0",
-    members: [
-      { _id: 0, host: "mongo-ss-0.mongo-service:27017", priority: 2 },
-      { _id: 1, host: "mongo-ss-1.mongo-service:27017", priority: 1 },
-      { _id: 2, host: "mongo-ss-2.mongo-service:27017", priority: 1 }
-    ]
-  })
-'
+kubectl apply -f mongo-rs-init-job.yaml -n=lab-ns
+kubectl logs -f job/mongo-rs-init-job -n=lab-ns
 ```
+
+### Verify ReplicaSet Members
 Verify **1 `PRIMARY`** and **2 `SECONDARY` (read replicas)**:
 ```bash
 kubectl get statefulset,pods,pvc -l app=mongo -n=lab-ns
