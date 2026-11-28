@@ -1,6 +1,0 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: lab-ns
-  labels:
-    app.kubernetes.io/part-of: mern-stack
