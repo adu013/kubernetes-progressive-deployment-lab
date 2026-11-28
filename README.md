@@ -44,6 +44,7 @@ Ingress-NGINX Controller (Pinned to control-plane)
 | `13-feat/mongo-replicaset` | High-availability MongoDB ReplicaSet | 3-replica `StatefulSet` (`--replSet rs0`), `rs.initiate()`, `secondaryPreferred` read scaling & automatic failover |
 | `14-feat/mongo-rs-init-job` | Automated ReplicaSet initialization | Idempotent `Job` (`mongo-rs-init-job`), `ttlSecondsAfterFinished`, two-way `NetworkPolicy` (`allow-mongo-init-egress`) |
 | `15-refactor/organize-k8s-addons` | Clean repository layout | Organized custom manifests into `k8s/`, moved Ingress-NGINX into `addons/ingress-nginx/`, simplified CI paths |
+| `16-chore/polish-scripts` | Script UX & readability polish | Added `shellcheck`-safe colored `printf` `step`, `info`, and `success` helpers to `setup.sh` |
 
 ---
 
