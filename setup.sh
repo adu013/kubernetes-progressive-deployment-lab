@@ -21,7 +21,7 @@ kind load docker-image mern-backend:v2 mern-frontend:v2 --name "${CLUSTER_NAME}"
 
 echo ""
 echo "4/9 Creating namespace and changing the context"
-kubectl apply -f namespace.yaml
+kubectl apply -f k8s/namespace.yaml
 kubectl config set-context --current --namespace="${NAMESPACE}"
 
 echo ""
@@ -29,11 +29,11 @@ echo "5/9 Installing Calico and applying zero-trust network policies..."
 kubectl apply -f addons/calico/calico.yaml
 kubectl rollout status daemonset/calico-node -n kube-system --timeout=180s
 kubectl rollout status deployment/calico-kube-controllers -n kube-system --timeout=180s
-kubectl apply -f network-policies.yaml
+kubectl apply -f k8s/network-policies.yaml
 
 echo ""
 echo "6/9 Installing Ingress-NGINX controller..."
-kubectl apply -f deploy.yaml
+kubectl apply -f addons/ingress-nginx/deploy.yaml
 kubectl patch deployment ingress-nginx-controller -n ingress-nginx \
   --type='json' \
   -p='[{"op": "add", "path": "/spec/template/spec/nodeSelector/ingress-ready", "value": "true"}]'
@@ -49,21 +49,21 @@ kubectl rollout status deployment/metrics-server -n kube-system --timeout=90s
 
 echo ""
 echo "8/9 Deploying MERN manifests..."
-kubectl apply -f config-secret.yaml
-kubectl apply -f rbac.yaml
-kubectl apply -f mongo.yaml
+kubectl apply -f k8s/config-secret.yaml
+kubectl apply -f k8s/rbac.yaml
+kubectl apply -f k8s/mongo.yaml
 
 echo "    Waiting for all pods in StatefulSet '$STATEFULSET' to be created and ready..."
 kubectl rollout status statefulset/$STATEFULSET -n $NAMESPACE --timeout=300s
-kubectl apply -f mongo-rs-init-job.yaml
+kubectl apply -f k8s/mongo-rs-init-job.yaml
 
 echo "    Waiting for MongoDB ReplicaSet initialization job to complete..."
 kubectl wait --for=condition=complete job/mongo-rs-init-job -n "${NAMESPACE}" --timeout=120s
 
-kubectl apply -f backend.yaml
-kubectl apply -f frontend.yaml
-kubectl apply -f ingress.yaml
-kubectl apply -f hpa.yaml
+kubectl apply -f k8s/backend.yaml
+kubectl apply -f k8s/frontend.yaml
+kubectl apply -f k8s/ingress.yaml
+kubectl apply -f k8s/hpa.yaml
 
 echo ""
 echo "9/9 Waiting for application pods to be ready..."

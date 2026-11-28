@@ -1,0 +1,68 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongo-rs-init-job
+  labels:
+    app: mongo-init
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 60
+  template:
+    metadata:
+      labels:
+        app: mongo-init
+    spec:
+      serviceAccountName: mongo-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      restartPolicy: OnFailure
+      containers:
+        - name: mongo-rs-init
+          image: mongo:8.3
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "100m"
+              memory: "256Mi"
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              until mongosh --host mongo-ss-0.mongo-service:27017 --quiet --eval "db.adminCommand('ping').ok" >/dev/null 2>&1 &&
+                    mongosh --host mongo-ss-1.mongo-service:27017 --quiet --eval "db.adminCommand('ping').ok" >/dev/null 2>&1 &&
+                    mongosh --host mongo-ss-2.mongo-service:27017 --quiet --eval "db.adminCommand('ping').ok" >/dev/null 2>&1; do
+                echo "Waiting for all 3 MongoDB StatefulSet pods to accept connections..."
+                sleep 3
+              done
+
+              mongosh --host mongo-ss-0.mongo-service:27017 --quiet --eval '
+                try {
+                  const status = rs.status();
+                  if (status.ok === 1) {
+                    print("ReplicaSet rs0 is already initialized. Aborting job mongo-rs-init-job...");
+                  }
+                } catch (e) {
+                  print("Initializing ReplicaSet rs0...");
+                  rs.initiate({
+                    _id: "rs0",
+                    members: [
+                      { _id: 0, host: "mongo-ss-0.mongo-service:27017", priority: 2 },
+                      { _id: 1, host: "mongo-ss-1.mongo-service:27017", priority: 1 },
+                      { _id: 2, host: "mongo-ss-2.mongo-service:27017", priority: 1 }
+                    ]
+                  });
+                }
+              '
