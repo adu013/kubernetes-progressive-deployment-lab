@@ -110,10 +110,33 @@ spec:
               app: mongo-backup
         - podSelector:
             matchLabels:
+              app: mongo-init
+        - podSelector:
+            matchLabels:
               app: mongo
       ports:
         - protocol: TCP
           port: 27017
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: mongo
+      ports:
+        - protocol: TCP
+          port: 27017
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-mngo-init-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: mongo-init
+  policyTypes:
+    - Egress
   egress:
     - to:
         - podSelector:

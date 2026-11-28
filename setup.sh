@@ -52,28 +52,18 @@ echo "8/9 Deploying MERN manifests..."
 kubectl apply -f config-secret.yaml
 kubectl apply -f rbac.yaml
 kubectl apply -f mongo.yaml
+
+echo "    Waiting for all pods in StatefulSet '$STATEFULSET' to be created and ready..."
+kubectl rollout status statefulset/$STATEFULSET -n $NAMESPACE --timeout=300s
+kubectl apply -f mongo-rs-init-job.yaml
+
+echo "    Waiting for MongoDB ReplicaSet initialization job to complete..."
+kubectl wait --for=condition=complete job/mongo-rs-init-job -n "${NAMESPACE}" --timeout=120s
+
 kubectl apply -f backend.yaml
 kubectl apply -f frontend.yaml
 kubectl apply -f ingress.yaml
 kubectl apply -f hpa.yaml
-
-echo ""
-echo "Initiate the replica set..."
-
-echo "Waiting for all pods in StatefulSet '$STATEFULSET' to be created and ready..."
-kubectl rollout status statefulset/$STATEFULSET -n $NAMESPACE --timeout=300s
-
-kubectl exec -i mongo-ss-0 -- mongosh <<EOF
-rs.initiate({
-  _id: "rs0",
-  members: [
-    { _id: 0, host: "mongo-ss-0.mongo-service:27017", priority: 2 },
-    { _id: 1, host: "mongo-ss-1.mongo-service:27017", priority: 1 },
-    { _id: 2, host: "mongo-ss-2.mongo-service:27017", priority: 1 }
-  ]
-})
-EOF
-kubectl rollout restart deployment/backend-deployment
 
 echo ""
 echo "9/9 Waiting for application pods to be ready..."
