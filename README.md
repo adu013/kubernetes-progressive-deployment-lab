@@ -43,14 +43,54 @@ Ingress-NGINX Controller (Pinned to control-plane)
 | `12-feat/rbac-security-context` | Identity, RBAC & Pod hardening | Dedicated `ServiceAccount`s (`automountServiceAccountToken: false`), `Role`/`RoleBinding`, non-root `securityContext` |
 | `13-feat/mongo-replicaset` | High-availability MongoDB ReplicaSet | 3-replica `StatefulSet` (`--replSet rs0`), `rs.initiate()`, `secondaryPreferred` read scaling & automatic failover |
 | `14-feat/mongo-rs-init-job` | Automated ReplicaSet initialization | Idempotent `Job` (`mongo-rs-init-job`), `ttlSecondsAfterFinished`, two-way `NetworkPolicy` (`allow-mongo-init-egress`) |
+| `15-refactor/organize-k8s-addons` | Clean repository layout | Organized custom manifests into `k8s/`, moved Ingress-NGINX into `addons/ingress-nginx/`, simplified CI paths |
 
 ---
 
+## Project Structure
+
+```text
+.
+├── .github/
+│   └── workflows/
+│       └── lint.yml               # Lint & validate YAML (yamllint, kubeconform) and shell scripts (shellcheck)
+├── addons/                        # Third-party cluster infrastructure manifests
+│   ├── calico/
+│   │   └── calico.yaml            # Calico CNI plugin (enforces NetworkPolicies)
+│   ├── ingress-nginx/
+│   │   └── deploy.yaml            # Ingress-NGINX controller for kind
+│   └── metrics-server/
+│       └── components.yaml        # Metrics Server (powers HPA & kubectl top)
+├── backend/                       # Node.js / Express REST API (multi-stage Dockerfile, non-root user)
+├── frontend/                      # React + Vite SPA served via Nginx (multi-stage Dockerfile, non-root user)
+├── k8s/                           # Custom Kubernetes manifests for the MERN stack
+│   ├── namespace.yaml             # Dedicated 'lab-ns' namespace
+│   ├── config-secret.yaml         # ConfigMap & Secret (MONGO_URI, PORT, NODE_ENV)
+│   ├── rbac.yaml                  # Least-privilege ServiceAccounts, Role, and RoleBinding
+│   ├── network-policies.yaml      # Zero-trust default-deny-all + explicit Ingress/Egress allowlists
+│   ├── mongo.yaml                 # MongoDB 8.3 StatefulSet (3 replicas, rs0), Headless Service, PVC templates
+│   ├── mongo-rs-init-job.yaml     # Idempotent Job to initialize ReplicaSet rs0
+│   ├── mongo-backup-job.yaml      # One-off mongodump backup Job (hostPath PVC)
+│   ├── mongo-backup-cronjob.yaml  # Scheduled daily mongodump CronJob
+│   ├── backend.yaml               # Backend Deployment, ClusterIP Service, liveness/readiness probes
+│   ├── frontend.yaml              # Frontend Deployment, ClusterIP Service, liveness/readiness probes
+│   ├── ingress.yaml               # Ingress routing '/' -> frontend and '/api' -> backend
+│   └── hpa.yaml                   # HorizontalPodAutoscalers for backend & frontend (CPU 75%)
+├── kind-config.yaml               # 3-node kind cluster config (1 control-plane + 2 workers, Calico CNI enabled)
+├── setup.sh                       # Automated end-to-end cluster bootstrap & deployment script
+├── teardown.sh                    # Clean cluster teardown script
+└── README.md                      # Architecture guide, branch progression, and troubleshooting runbook
+```
+
+---
+
+[ For automated bootstarp instructions, goto section: Additional Guide: Automated Setup & Teardown ]
 ## Quick Start
 
 ### 1. Initialize the `kind` Cluster
 ```bash
 kind create cluster --config kind-config.yaml
+cd k8s
 ```
 
 ### 2. Build the Local Docker Images
